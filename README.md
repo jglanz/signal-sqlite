@@ -110,8 +110,14 @@ current user with no group/other access (`chmod 600 PATH`); symlinks are rejecte
 
 Run this command in **your terminal**. Paste the key on one line (spaces are
 fine). Input is hidden, and the command prints only a randomly named private file
-path under your runtime directory. Share only that path with an agent running
-the extraction, never the key itself.
+path under your runtime directory.
+
+Passing the path instead of the key keeps the key out of shell history, process
+listings, and chat transcripts. It does **not** hide the key from whatever runs the
+extraction: any program running as you, including an AI agent, can read the file,
+and can read the exported messages too. If you would not trust an agent with the key
+and your full message history, run `extract-backup` yourself and keep both the key
+file and the export where the agent has no access.
 
 ```bash
 bash -c '
