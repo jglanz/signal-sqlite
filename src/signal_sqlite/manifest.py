@@ -17,6 +17,7 @@ def build_manifest(
     warnings: list[str],
     *,
     skip_attachments: bool,
+    include_secrets: bool,
     complete: bool,
 ) -> dict[str, Any]:
     return {
@@ -31,6 +32,7 @@ def build_manifest(
         c.JSON_KEY_COUNTS: counts,
         c.JSON_KEY_COMPLETE: complete,
         c.JSON_KEY_SKIP_ATTACHMENTS: skip_attachments,
+        c.JSON_KEY_INCLUDE_SECRETS: include_secrets,
         c.JSON_KEY_CREATED: datetime.now(UTC).isoformat(),
         c.JSON_KEY_WARNINGS: warnings,
     }

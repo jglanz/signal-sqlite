@@ -67,7 +67,7 @@ Dependencies stay inside the virtual environment. Python source is in
 ## Extract
 
 ```text
-signal-sqlite extract-backup [--skip-attachments] [--key-file PATH] INPUT_PATH OUTPUT_PATH
+signal-sqlite extract-backup [--skip-attachments] [--include-secrets] [--key-file PATH] INPUT_PATH OUTPUT_PATH
 ```
 
 ```bash
@@ -91,6 +91,13 @@ Attachments are exported by default. Add `--skip-attachments` to retain their
 metadata without decrypting the files. Full message bodies held in long-text
 attachments can only be indexed when those attachments are exported.
 
+Account secrets in the backup are removed from the database by default: your Signal
+PIN, profile keys, group master keys and invite-link passwords, call-link keys,
+username-link entropy, subscription credentials, sticker pack keys, and attachment
+keys. Add `--include-secrets` to keep them. Message text is never altered, so links
+sent in chats (such as group invites and call links) still contain their keys, and
+fields or frame types unknown to this version are stored as they are.
+
 Without `--key-file`, the CLI prompts with hidden input in an interactive terminal.
 Noninteractive runs require a key file. Key files accept UTF-8 text with spaces,
 tabs, and line breaks. Signal's uppercase display format is accepted, including
@@ -103,8 +110,14 @@ current user with no group/other access (`chmod 600 PATH`); symlinks are rejecte
 
 Run this command in **your terminal**. Paste the key on one line (spaces are
 fine). Input is hidden, and the command prints only a randomly named private file
-path under your runtime directory. Share only that path with an agent running
-the extraction, never the key itself.
+path under your runtime directory.
+
+Passing the path instead of the key keeps the key out of shell history, process
+listings, and chat transcripts. It does **not** hide the key from whatever runs the
+extraction: any program running as you, including an AI agent, can read the file,
+and can read the exported messages too. If you would not trust an agent with the key
+and your full message history, run `extract-backup` yourself and keep both the key
+file and the export where the agent has no access.
 
 ```bash
 bash -c '
@@ -141,7 +154,7 @@ an export directory containing `signal.sqlite3`.
 
 | Command | Aliases | Options |
 | --- | --- | --- |
-| `extract-backup INPUT_PATH OUTPUT_PATH` | — | `--key-file PATH`, `--skip-attachments` |
+| `extract-backup INPUT_PATH OUTPUT_PATH` | — | `--key-file PATH`, `--skip-attachments`, `--include-secrets` |
 | `channels list` | `ch all` | `--page`, `--page-size` |
 | `channels search QUERY` | `ch match` | `--page`, `--page-size`, `--regex` / `--exp` / `-r`, `--include-messages` |
 | `conversations get CHANNEL_ID` | `convo get`, `co get`, `co g` | `--offset`, `--limit`, `--since`, `--until`, `--search`, regex flags, `--include-revisions` |
@@ -155,7 +168,7 @@ Command-specific options follow the command:
 
 ```text
 signal-sqlite [-f/--format text|json] [-d/--database PATH] COMMAND ...
-signal-sqlite extract-backup [--key-file PATH] [--skip-attachments] INPUT_PATH OUTPUT_PATH
+signal-sqlite extract-backup [--key-file PATH] [--skip-attachments] [--include-secrets] INPUT_PATH OUTPUT_PATH
 signal-sqlite channels list [--page N] [--page-size N]
 signal-sqlite channels search [--page N] [--page-size N] [--regex] [--include-messages] QUERY
 signal-sqlite conversations get [--offset N] [--limit N] [--since DATE] [--until DATE] [--search TEXT] [--regex] [--include-revisions] CHANNEL_ID
@@ -210,6 +223,10 @@ There is no separate attachment listing. Absolute attachment paths are kept
 intact, even when longer than the terminal width. Conversation updates and deleted
 messages have descriptive placeholders.
 
+JSON output keeps Unicode and emoji literal. Control characters and bidirectional
+overrides are written as `\uXXXX` escapes so a message cannot manipulate the
+terminal; JSON parsers restore the original text.
+
 The global JSON format also works for `extract-backup`; progress and warnings go
 to stderr so stdout contains exactly one JSON object.
 
@@ -250,8 +267,9 @@ OUTPUT_PATH/
 └── manifest.json
 ```
 
-- `frames`: byte-exact protobuf payloads and decoded JSON, including the backup
-  header and unknown frame types. Record IDs retain their stream ordering.
+- `frames`: protobuf payloads and decoded JSON, including the backup header and
+  unknown frame types. Payloads are byte-exact unless secrets were removed from them;
+  with `--include-secrets` all are byte-exact. Record IDs retain their stream ordering.
 - `recipients`, `chats`, `messages`, `reactions`, `attachments`: relational
   projections. Source recipient/chat IDs are stored as text to preserve uint64s.
 - `messages.parent_message_id` and `revision_index`: distinguish current messages
@@ -286,7 +304,10 @@ so multiple references may share a single exported file.
 The main backup is authenticated before parsing. Attachments are authenticated,
 trimmed to their declared plaintext size, and checked against their plaintext
 hash before publication. Work is staged privately and published by directory
-rename after SQLite/FTS integrity verification.
+rename after SQLite/FTS integrity verification. Staging is removed on failure,
+`Ctrl+C`, `SIGTERM`, and terminal hangup. A forced kill (`SIGKILL`) or power loss
+cannot be handled: in that case delete the leftover `.signal-sqlite-*` directory next
+to the output directory, because it contains decrypted data.
 
 Exit status `0` means extraction completed (including deliberately skipped media).
 Status `1` indicates an error; if only individual attachment extraction/indexing

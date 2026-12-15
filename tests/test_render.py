@@ -1,3 +1,6 @@
+import json
+
+import pytest
 from conftest import (
     CHAT_ID,
     QUERY_ALICE_NAME,
@@ -11,7 +14,7 @@ from conftest import (
 from signal_sqlite import constants as c
 from signal_sqlite import query_constants as q
 from signal_sqlite.query import open_store
-from signal_sqlite.render import display_width, render_conversation, safe_text
+from signal_sqlite.render import display_width, json_output, render_conversation, safe_text
 
 TERMINAL_WIDTH = 80
 NARROW_TERMINAL_WIDTH = 30
@@ -21,6 +24,8 @@ ESCAPED_CONTROL = "\\x1b"
 ESCAPE_CHARACTER = "\x1b"
 TEST_CONTROL_NEWLINES = "first\r\nsecond\rthird\tfourth"
 EXPECTED_CONTROL_NEWLINES = "first\nsecond\nthird"
+UNSAFE_JSON_CHARACTERS = "\x00\x1b\x7f\x85\x9b\x9d\u061c\u200e\u2028\u202e\u2066\u2069"
+READABLE_JSON_TEXT = "café 你好 👍🏽 👨\u200d👩\u200d👧 ❤\ufe0f 🏴\U000e0067\U000e0062\U000e007f"
 JSON_ONLY_LABEL = "relative_path"
 STANDALONE_ATTACHMENTS_LABEL = "Attachments:"
 
@@ -85,6 +90,22 @@ def test_control_characters_cannot_change_terminal_formatting():
     assert ESCAPED_CONTROL in rendered
     assert ESCAPE_CHARACTER not in rendered
     assert safe_text(TEST_CONTROL_NEWLINES).startswith(EXPECTED_CONTROL_NEWLINES)
+
+
+@pytest.mark.parametrize("character", UNSAFE_JSON_CHARACTERS)
+def test_json_escapes_terminal_controls_without_losing_them(character):
+    payload = {q.JSON_BODY: f"before{character}after"}
+    rendered = json_output(payload)
+    assert character not in rendered
+    assert f"\\u{ord(character):04x}" in rendered
+    assert json.loads(rendered) == payload
+
+
+def test_json_keeps_unicode_and_emoji_readable():
+    payload = {q.JSON_BODY: READABLE_JSON_TEXT}
+    rendered = json_output(payload)
+    assert READABLE_JSON_TEXT in rendered
+    assert json.loads(rendered) == payload
 
 
 def test_changes_have_human_readable_labels(query_export, invoke_query):

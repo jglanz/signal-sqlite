@@ -6,6 +6,7 @@ PROJECT_NAME: Final = "signal-sqlite"
 COMMAND_EXTRACT_BACKUP: Final = "extract-backup"
 OPTION_KEY_FILE: Final = "--key-file"
 OPTION_SKIP_ATTACHMENTS: Final = "--skip-attachments"
+OPTION_INCLUDE_SECRETS: Final = "--include-secrets"
 INPUT_ARGUMENT: Final = "input_path"
 OUTPUT_ARGUMENT: Final = "output_path"
 OPTION_HELP_SHORT: Final = "-h"
@@ -16,6 +17,7 @@ CLI_CONTEXT_SETTINGS: Final = {
     CLICK_HELP_OPTION_NAMES_KEY: [OPTION_HELP_SHORT, OPTION_HELP],
 }
 EXIT_INCOMPLETE: Final = 1
+EXIT_SIGNAL_BASE: Final = 128
 UTF8: Final = "utf-8"
 KEY_TEXT_ENCODING: Final = "utf-8-sig"
 READ_BINARY: Final = "rb"
@@ -65,6 +67,8 @@ MESSAGE_KEY_INFO: Final = b"20241007_SIGNAL_BACKUP_ENCRYPT_MESSAGE_BACKUP:"
 SUPPORTED_METADATA_VERSION: Final = 1
 SUPPORTED_BACKUP_VERSION: Final = 1
 DATABASE_SCHEMA_VERSION: Final = 1
+# SQLite would otherwise spill plaintext sorts to the system temporary directory.
+TEMP_STORE_MEMORY_SQL: Final = "PRAGMA temp_store = MEMORY"
 SNAPSHOT_PATTERN: Final = r"signal-backup-\d{4}(?:-\d{2}){5}"
 MAIN_NAME: Final = "main"
 METADATA_NAME: Final = "metadata"
@@ -120,6 +124,7 @@ JSON_KEY_SOURCE_HASHES: Final = "source_sha256"
 JSON_KEY_COUNTS: Final = "counts"
 JSON_KEY_COMPLETE: Final = "complete"
 JSON_KEY_SKIP_ATTACHMENTS: Final = "skip_attachments"
+JSON_KEY_INCLUDE_SECRETS: Final = "include_secrets"
 JSON_KEY_CREATED: Final = "created_at_utc"
 JSON_KEY_WARNINGS: Final = "warnings"
 COUNT_FRAMES: Final = "frames"

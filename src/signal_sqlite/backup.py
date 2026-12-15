@@ -5,6 +5,7 @@ import hashlib
 import os
 import re
 import shutil
+import signal
 import sqlite3
 import tempfile
 import zlib
@@ -12,6 +13,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from types import FrameType
 from typing import Any, BinaryIO
 
 from google.protobuf.message import DecodeError
@@ -33,6 +35,7 @@ from signal_sqlite.database import Database
 from signal_sqlite.manifest import build_manifest, write_manifest
 
 SNAPSHOT_FILENAMES = (c.MAIN_NAME, c.METADATA_NAME, c.FILES_NAME)
+TERMINATION_SIGNALS = (signal.SIGTERM, signal.SIGHUP)
 
 
 @dataclass(frozen=True)
@@ -129,6 +132,33 @@ def private_umask() -> Iterator[None]:
         os.umask(previous)
 
 
+@contextmanager
+def exit_on_termination() -> Iterator[None]:
+    """Turn SIGTERM and SIGHUP into SystemExit so plaintext staging is removed.
+
+    By default these signals end the process without running cleanup. Signals the
+    parent chose to ignore (as nohup does) stay ignored. Main thread only.
+    """
+    previous = {
+        number: handler
+        for number in TERMINATION_SIGNALS
+        if (handler := signal.getsignal(number)) is not signal.SIG_IGN
+    }
+
+    def terminate(number: int, _frame: FrameType | None) -> None:
+        for handled in previous:
+            signal.signal(handled, signal.SIG_IGN)  # Do not let a repeat interrupt cleanup.
+        raise SystemExit(c.EXIT_SIGNAL_BASE + number)
+
+    try:
+        for number in previous:
+            signal.signal(number, terminate)
+        yield
+    finally:
+        for number, handler in previous.items():
+            signal.signal(number, handler)
+
+
 def _prepare_output(output_path: Path, backup_root: Path) -> Path:
     requested = output_path.expanduser()
     if requested.is_symlink():
@@ -145,13 +175,18 @@ def _prepare_output(output_path: Path, backup_root: Path) -> Path:
 
 
 def _import_main(
-    snapshot: Path, recovery_key: str, metadata: local_proto.Metadata, database: Database
+    snapshot: Path,
+    recovery_key: str,
+    metadata: local_proto.Metadata,
+    database: Database,
+    staging: Path,
 ) -> tuple[proto.BackupInfo, str]:
     backup_key = derive_backup_key(recovery_key)
     backup_id = decrypt_backup_id(backup_key, metadata.backupId.iv, metadata.backupId.encryptedId)
     keys = derive_message_keys(backup_key, backup_id)
+    # Spill plaintext only to the private staging directory on the output volume.
     with tempfile.SpooledTemporaryFile(
-        max_size=c.SPOOL_MEMORY_LIMIT_BYTES, mode=c.READ_WRITE_BINARY
+        max_size=c.SPOOL_MEMORY_LIMIT_BYTES, mode=c.READ_WRITE_BINARY, dir=staging
     ) as decrypted:
         main_hash = decrypt_authenticated_file(snapshot / c.MAIN_NAME, decrypted, keys)
         decrypted.seek(0)
@@ -170,14 +205,19 @@ def _import_main(
 
 
 def _extract_to_staging(
-    snapshot: Path, recovery_key: str, staging: Path, *, skip_attachments: bool
+    snapshot: Path,
+    recovery_key: str,
+    staging: Path,
+    *,
+    skip_attachments: bool,
+    include_secrets: bool,
 ) -> dict[str, Any]:
     metadata, metadata_hash = read_metadata(snapshot)
     media_names, files_hash = read_media_list(snapshot)
     attachments = AttachmentExporter(snapshot.parent, staging, skip=skip_attachments)
-    database = Database(staging / c.DATABASE_NAME, attachments)
+    database = Database(staging / c.DATABASE_NAME, attachments, include_secrets=include_secrets)
     try:
-        header, main_hash = _import_main(snapshot, recovery_key, metadata, database)
+        header, main_hash = _import_main(snapshot, recovery_key, metadata, database, staging)
         source_hashes = {
             c.MAIN_NAME: main_hash,
             c.METADATA_NAME: metadata_hash,
@@ -212,6 +252,7 @@ def _extract_to_staging(
             counts,
             warnings,
             skip_attachments=skip_attachments,
+            include_secrets=include_secrets,
             complete=complete,
         )
         database.finalize(manifest)
@@ -222,7 +263,12 @@ def _extract_to_staging(
 
 
 def extract_backup(
-    input_path: Path, output_path: Path, recovery_key: str, *, skip_attachments: bool = False
+    input_path: Path,
+    output_path: Path,
+    recovery_key: str,
+    *,
+    skip_attachments: bool = False,
+    include_secrets: bool = False,
 ) -> ExtractionResult:
     snapshot = select_snapshot(input_path)
     staging: Path | None = None
@@ -231,7 +277,11 @@ def extract_backup(
         try:
             staging = Path(tempfile.mkdtemp(prefix=c.STAGING_PREFIX, dir=output.parent))
             manifest = _extract_to_staging(
-                snapshot, recovery_key, staging, skip_attachments=skip_attachments
+                snapshot,
+                recovery_key,
+                staging,
+                skip_attachments=skip_attachments,
+                include_secrets=include_secrets,
             )
             if output.is_symlink() or any(output.iterdir()):
                 raise BackupError(

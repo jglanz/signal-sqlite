@@ -8,7 +8,7 @@ from signal_sqlite import BackupError, __version__
 from signal_sqlite import constants as c
 from signal_sqlite import query_constants as q
 from signal_sqlite import tui_constants as t
-from signal_sqlite.backup import extract_backup, select_snapshot
+from signal_sqlite.backup import exit_on_termination, extract_backup, select_snapshot
 from signal_sqlite.crypto import normalize_key, read_key_file
 from signal_sqlite.query_commands import CLIOptions, register_query_commands
 from signal_sqlite.render import json_output
@@ -48,6 +48,11 @@ def cli(context: click.Context, output_format: str, database: Path) -> None:
     help="Keep attachment metadata without decrypting attachment files.",
 )
 @click.option(
+    c.OPTION_INCLUDE_SECRETS,
+    is_flag=True,
+    help="Also store account secrets from the backup (Signal PIN, profile and group keys, etc.).",
+)
+@click.option(
     c.OPTION_KEY_FILE,
     type=click.Path(path_type=Path, exists=True, dir_okay=False),
     help="Owner-only UTF-8 file containing the recovery key; spaces/line breaks are accepted.",
@@ -58,6 +63,7 @@ def cli(context: click.Context, output_format: str, database: Path) -> None:
 def extract_command(
     options: CLIOptions,
     skip_attachments: bool,
+    include_secrets: bool,
     key_file: Path | None,
     input_path: Path,
     output_path: Path,
@@ -76,7 +82,14 @@ def extract_command(
                     "Use --key-file PATH when running without an interactive terminal."
                 )
             key = normalize_key(click.prompt(PROMPT_RECOVERY_KEY, hide_input=True))
-        result = extract_backup(snapshot, output_path, key, skip_attachments=skip_attachments)
+        with exit_on_termination():
+            result = extract_backup(
+                snapshot,
+                output_path,
+                key,
+                skip_attachments=skip_attachments,
+                include_secrets=include_secrets,
+            )
     except BackupError as error:
         raise click.ClickException(str(error)) from None
     except OSError as error:

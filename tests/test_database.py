@@ -47,7 +47,7 @@ def test_relational_export_and_search(backup, invoke_extract, query_database):
 def test_raw_records_are_byte_exact_including_unknown_fields(
     backup, invoke_extract, query_database
 ):
-    assert invoke_extract(backup).exit_code == 0
+    assert invoke_extract(backup, c.OPTION_INCLUDE_SECRETS).exit_code == 0
     raw = [row[0] for row in query_database(backup, QUERY_RAW_RECORDS)]
     assert raw == backup.raw_records
     assert raw[-1] == TEST_UNKNOWN_FRAME
