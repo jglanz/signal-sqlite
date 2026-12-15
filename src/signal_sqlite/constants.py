@@ -66,6 +66,8 @@ MESSAGE_KEY_INFO: Final = b"20241007_SIGNAL_BACKUP_ENCRYPT_MESSAGE_BACKUP:"
 SUPPORTED_METADATA_VERSION: Final = 1
 SUPPORTED_BACKUP_VERSION: Final = 1
 DATABASE_SCHEMA_VERSION: Final = 1
+# SQLite would otherwise spill plaintext sorts to the system temporary directory.
+TEMP_STORE_MEMORY_SQL: Final = "PRAGMA temp_store = MEMORY"
 SNAPSHOT_PATTERN: Final = r"signal-backup-\d{4}(?:-\d{2}){5}"
 MAIN_NAME: Final = "main"
 METADATA_NAME: Final = "metadata"

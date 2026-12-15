@@ -196,6 +196,7 @@ class Database:
         self.self_name = ""
         self._frame_id = 0
         try:
+            self.connection.execute(c.TEMP_STORE_MEMORY_SQL)
             self.connection.executescript(SCHEMA_SQL)
             self.connection.execute(SCHEMA_VERSION_SQL)
         except BaseException:

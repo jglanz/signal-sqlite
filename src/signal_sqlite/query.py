@@ -145,6 +145,7 @@ def open_store(path: Path) -> Iterator[QueryStore]:
     try:
         connection = sqlite3.connect(database.as_uri() + q.READ_ONLY_URI_SUFFIX, uri=True)
         connection.row_factory = sqlite3.Row
+        connection.execute(c.TEMP_STORE_MEMORY_SQL)
         connection.execute(QUERY_ONLY_SQL)
         connection.execute(BEGIN_READ_SQL)
         if connection.execute(QUERY_SCHEMA_VERSION).fetchone()[0] != c.DATABASE_SCHEMA_VERSION:

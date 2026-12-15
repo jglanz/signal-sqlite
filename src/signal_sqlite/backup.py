@@ -145,13 +145,18 @@ def _prepare_output(output_path: Path, backup_root: Path) -> Path:
 
 
 def _import_main(
-    snapshot: Path, recovery_key: str, metadata: local_proto.Metadata, database: Database
+    snapshot: Path,
+    recovery_key: str,
+    metadata: local_proto.Metadata,
+    database: Database,
+    staging: Path,
 ) -> tuple[proto.BackupInfo, str]:
     backup_key = derive_backup_key(recovery_key)
     backup_id = decrypt_backup_id(backup_key, metadata.backupId.iv, metadata.backupId.encryptedId)
     keys = derive_message_keys(backup_key, backup_id)
+    # Spill plaintext only to the private staging directory on the output volume.
     with tempfile.SpooledTemporaryFile(
-        max_size=c.SPOOL_MEMORY_LIMIT_BYTES, mode=c.READ_WRITE_BINARY
+        max_size=c.SPOOL_MEMORY_LIMIT_BYTES, mode=c.READ_WRITE_BINARY, dir=staging
     ) as decrypted:
         main_hash = decrypt_authenticated_file(snapshot / c.MAIN_NAME, decrypted, keys)
         decrypted.seek(0)
@@ -182,7 +187,7 @@ def _extract_to_staging(
     attachments = AttachmentExporter(snapshot.parent, staging, skip=skip_attachments)
     database = Database(staging / c.DATABASE_NAME, attachments, include_secrets=include_secrets)
     try:
-        header, main_hash = _import_main(snapshot, recovery_key, metadata, database)
+        header, main_hash = _import_main(snapshot, recovery_key, metadata, database, staging)
         source_hashes = {
             c.MAIN_NAME: main_hash,
             c.METADATA_NAME: metadata_hash,

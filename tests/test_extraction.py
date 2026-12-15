@@ -1,9 +1,11 @@
 import hashlib
 import json
+import tempfile
 
 from conftest import CONTACT_ID, TEST_KEY
 
 from signal_sqlite import constants as c
+from signal_sqlite.query import open_store
 
 TAMPER_INDEX = c.AES_IV_LENGTH
 TAMPER_XOR_MASK = 1
@@ -39,6 +41,35 @@ def test_manifest_provenance_and_unchanged_sources(backup, invoke_extract):
     assert counts[c.COUNT_ATTACHMENTS] == EXPECTED_ATTACHMENT_COUNT
     assert TEST_KEY not in (backup.output / c.MANIFEST_NAME).read_text()
     assert backup.key_path.read_text() == TEST_KEY
+
+
+def test_plaintext_temporary_files_stay_in_staging(backup, invoke_extract, monkeypatch):
+    directories = []
+    temporary_file = tempfile.TemporaryFile
+
+    def record_directory(*args, **kwargs):
+        directories.append(kwargs["dir"])
+        return temporary_file(*args, **kwargs)
+
+    monkeypatch.setattr(tempfile, "TemporaryFile", record_directory)
+    monkeypatch.setattr(c, "SPOOL_MEMORY_LIMIT_BYTES", 1)
+    result = invoke_extract(backup)
+    assert result.exit_code == 0, result.output
+    assert directories
+    for directory in directories:
+        assert directory.parent == backup.output.parent
+        assert directory.name.startswith(c.STAGING_PREFIX)
+    assert {path.name for path in backup.output.iterdir()} == {
+        c.DATABASE_NAME,
+        c.ATTACHMENTS_NAME,
+        c.MANIFEST_NAME,
+    }
+
+
+def test_queries_keep_sqlite_temporary_data_in_memory(backup, invoke_extract):
+    assert invoke_extract(backup).exit_code == 0
+    with open_store(backup.output) as store:
+        assert store.connection.execute("PRAGMA temp_store").fetchone()[0] == 2
 
 
 def test_tampered_main_leaves_empty_output(backup, invoke_extract):
