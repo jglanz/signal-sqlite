@@ -60,7 +60,7 @@ exclude = ["__pycache__", "*.pyc"]
 type = "virtual"
 path = ".venv"
 python = "3.12"
-dependencies = ["pytest>=9,<10", "ruff>=0.14", "grpcio-tools>=1.85.1,<2"]
+dependencies = ["pytest>=9.0.3,<10", "ruff>=0.14", "grpcio-tools>=1.85.1,<2"]
 
 [tool.hatch.envs.default.scripts]
 test = "pytest {args:tests}"
