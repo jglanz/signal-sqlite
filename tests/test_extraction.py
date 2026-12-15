@@ -1,10 +1,14 @@
 import hashlib
 import json
+import os
+import signal
 import tempfile
 
+import pytest
 from conftest import CONTACT_ID, TEST_KEY
 
 from signal_sqlite import constants as c
+from signal_sqlite.database import Database
 from signal_sqlite.query import open_store
 
 TAMPER_INDEX = c.AES_IV_LENGTH
@@ -70,6 +74,40 @@ def test_queries_keep_sqlite_temporary_data_in_memory(backup, invoke_extract):
     assert invoke_extract(backup).exit_code == 0
     with open_store(backup.output) as store:
         assert store.connection.execute("PRAGMA temp_store").fetchone()[0] == 2
+
+
+def _signal_before_finalize(monkeypatch, backup, number):
+    finalize = Database.finalize
+
+    def interrupted(self, manifest):
+        assert list(backup.output.parent.glob(c.STAGING_PREFIX + c.ALL_ENTRIES_GLOB))
+        os.kill(os.getpid(), number)
+        finalize(self, manifest)
+
+    monkeypatch.setattr(Database, "finalize", interrupted)
+
+
+@pytest.mark.parametrize("number", [signal.SIGTERM, signal.SIGHUP])
+def test_termination_removes_plaintext_staging(backup, invoke_extract, monkeypatch, number):
+    _signal_before_finalize(monkeypatch, backup, number)
+    before = signal.getsignal(number)
+    result = invoke_extract(backup)
+    assert result.exit_code == c.EXIT_SIGNAL_BASE + number
+    assert not list(backup.output.iterdir())
+    assert not list(backup.output.parent.glob(c.STAGING_PREFIX + c.ALL_ENTRIES_GLOB))
+    assert signal.getsignal(number) == before
+
+
+def test_ignored_hangup_does_not_stop_extraction(backup, invoke_extract, monkeypatch):
+    _signal_before_finalize(monkeypatch, backup, signal.SIGHUP)
+    previous = signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    try:
+        result = invoke_extract(backup)
+        assert signal.getsignal(signal.SIGHUP) is signal.SIG_IGN
+    finally:
+        signal.signal(signal.SIGHUP, previous)
+    assert result.exit_code == 0, result.output
+    assert (backup.output / c.DATABASE_NAME).is_file()
 
 
 def test_tampered_main_leaves_empty_output(backup, invoke_extract):

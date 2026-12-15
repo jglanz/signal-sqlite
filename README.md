@@ -298,7 +298,10 @@ so multiple references may share a single exported file.
 The main backup is authenticated before parsing. Attachments are authenticated,
 trimmed to their declared plaintext size, and checked against their plaintext
 hash before publication. Work is staged privately and published by directory
-rename after SQLite/FTS integrity verification.
+rename after SQLite/FTS integrity verification. Staging is removed on failure,
+`Ctrl+C`, `SIGTERM`, and terminal hangup. A forced kill (`SIGKILL`) or power loss
+cannot be handled: in that case delete the leftover `.signal-sqlite-*` directory next
+to the output directory, because it contains decrypted data.
 
 Exit status `0` means extraction completed (including deliberately skipped media).
 Status `1` indicates an error; if only individual attachment extraction/indexing

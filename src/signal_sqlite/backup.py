@@ -5,6 +5,7 @@ import hashlib
 import os
 import re
 import shutil
+import signal
 import sqlite3
 import tempfile
 import zlib
@@ -12,6 +13,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from types import FrameType
 from typing import Any, BinaryIO
 
 from google.protobuf.message import DecodeError
@@ -33,6 +35,7 @@ from signal_sqlite.database import Database
 from signal_sqlite.manifest import build_manifest, write_manifest
 
 SNAPSHOT_FILENAMES = (c.MAIN_NAME, c.METADATA_NAME, c.FILES_NAME)
+TERMINATION_SIGNALS = (signal.SIGTERM, signal.SIGHUP)
 
 
 @dataclass(frozen=True)
@@ -127,6 +130,33 @@ def private_umask() -> Iterator[None]:
         yield
     finally:
         os.umask(previous)
+
+
+@contextmanager
+def exit_on_termination() -> Iterator[None]:
+    """Turn SIGTERM and SIGHUP into SystemExit so plaintext staging is removed.
+
+    By default these signals end the process without running cleanup. Signals the
+    parent chose to ignore (as nohup does) stay ignored. Main thread only.
+    """
+    previous = {
+        number: handler
+        for number in TERMINATION_SIGNALS
+        if (handler := signal.getsignal(number)) is not signal.SIG_IGN
+    }
+
+    def terminate(number: int, _frame: FrameType | None) -> None:
+        for handled in previous:
+            signal.signal(handled, signal.SIG_IGN)  # Do not let a repeat interrupt cleanup.
+        raise SystemExit(c.EXIT_SIGNAL_BASE + number)
+
+    try:
+        for number in previous:
+            signal.signal(number, terminate)
+        yield
+    finally:
+        for number, handler in previous.items():
+            signal.signal(number, handler)
 
 
 def _prepare_output(output_path: Path, backup_root: Path) -> Path:
