@@ -156,6 +156,10 @@ UNICODE_WIDE_CATEGORIES: Final = frozenset({"W", "F"})
 UNICODE_CONTROL_CATEGORY: Final = "C"
 UNICODE_ESCAPE_ENCODING: Final = "unicode_escape"
 ASCII_ENCODING: Final = "ascii"
+# DEL and C1 controls, line/paragraph separators, and bidirectional controls. Other
+# format characters stay literal: emoji sequences need joiners and tag characters.
+JSON_UNSAFE_PATTERN: Final = r"[\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]"
+JSON_ESCAPE_FORMAT: Final = "\\u{:04x}"
 CARRIAGE_RETURN: Final = "\r"
 CRLF: Final = "\r\n"
 TAB: Final = "\t"

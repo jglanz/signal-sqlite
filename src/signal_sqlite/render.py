@@ -1,6 +1,7 @@
 """Human-readable channel summaries and terminal-width-aware chat rendering."""
 
 import json
+import re
 import unicodedata
 from typing import Any
 
@@ -9,7 +10,16 @@ from signal_sqlite import query_constants as q
 
 
 def json_output(payload: dict[str, Any]) -> str:
-    return json.dumps(payload, indent=c.JSON_INDENT, ensure_ascii=False)
+    """Keep Unicode readable, but escape characters that can control a terminal.
+
+    json.dumps already escapes C0 controls. The rest can only occur inside strings,
+    where a JSON escape decodes to the same character, so no data is changed.
+    """
+    return re.sub(
+        q.JSON_UNSAFE_PATTERN,
+        lambda match: q.JSON_ESCAPE_FORMAT.format(ord(match[0])),
+        json.dumps(payload, indent=c.JSON_INDENT, ensure_ascii=False),
+    )
 
 
 def safe_text(value: str) -> str:

@@ -217,6 +217,10 @@ There is no separate attachment listing. Absolute attachment paths are kept
 intact, even when longer than the terminal width. Conversation updates and deleted
 messages have descriptive placeholders.
 
+JSON output keeps Unicode and emoji literal. Control characters and bidirectional
+overrides are written as `\uXXXX` escapes so a message cannot manipulate the
+terminal; JSON parsers restore the original text.
+
 The global JSON format also works for `extract-backup`; progress and warnings go
 to stderr so stdout contains exactly one JSON object.
 
