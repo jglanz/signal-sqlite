@@ -48,6 +48,11 @@ def cli(context: click.Context, output_format: str, database: Path) -> None:
     help="Keep attachment metadata without decrypting attachment files.",
 )
 @click.option(
+    c.OPTION_INCLUDE_SECRETS,
+    is_flag=True,
+    help="Also store account secrets from the backup (Signal PIN, profile and group keys, etc.).",
+)
+@click.option(
     c.OPTION_KEY_FILE,
     type=click.Path(path_type=Path, exists=True, dir_okay=False),
     help="Owner-only UTF-8 file containing the recovery key; spaces/line breaks are accepted.",
@@ -58,6 +63,7 @@ def cli(context: click.Context, output_format: str, database: Path) -> None:
 def extract_command(
     options: CLIOptions,
     skip_attachments: bool,
+    include_secrets: bool,
     key_file: Path | None,
     input_path: Path,
     output_path: Path,
@@ -76,7 +82,13 @@ def extract_command(
                     "Use --key-file PATH when running without an interactive terminal."
                 )
             key = normalize_key(click.prompt(PROMPT_RECOVERY_KEY, hide_input=True))
-        result = extract_backup(snapshot, output_path, key, skip_attachments=skip_attachments)
+        result = extract_backup(
+            snapshot,
+            output_path,
+            key,
+            skip_attachments=skip_attachments,
+            include_secrets=include_secrets,
+        )
     except BackupError as error:
         raise click.ClickException(str(error)) from None
     except OSError as error:

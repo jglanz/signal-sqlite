@@ -67,7 +67,7 @@ Dependencies stay inside the virtual environment. Python source is in
 ## Extract
 
 ```text
-signal-sqlite extract-backup [--skip-attachments] [--key-file PATH] INPUT_PATH OUTPUT_PATH
+signal-sqlite extract-backup [--skip-attachments] [--include-secrets] [--key-file PATH] INPUT_PATH OUTPUT_PATH
 ```
 
 ```bash
@@ -90,6 +90,13 @@ the source backup tree.
 Attachments are exported by default. Add `--skip-attachments` to retain their
 metadata without decrypting the files. Full message bodies held in long-text
 attachments can only be indexed when those attachments are exported.
+
+Account secrets in the backup are removed from the database by default: your Signal
+PIN, profile keys, group master keys and invite-link passwords, call-link keys,
+username-link entropy, subscription credentials, sticker pack keys, and attachment
+keys. Add `--include-secrets` to keep them. Message text is never altered, so links
+sent in chats (such as group invites and call links) still contain their keys, and
+fields or frame types unknown to this version are stored as they are.
 
 Without `--key-file`, the CLI prompts with hidden input in an interactive terminal.
 Noninteractive runs require a key file. Key files accept UTF-8 text with spaces,
@@ -141,7 +148,7 @@ an export directory containing `signal.sqlite3`.
 
 | Command | Aliases | Options |
 | --- | --- | --- |
-| `extract-backup INPUT_PATH OUTPUT_PATH` | — | `--key-file PATH`, `--skip-attachments` |
+| `extract-backup INPUT_PATH OUTPUT_PATH` | — | `--key-file PATH`, `--skip-attachments`, `--include-secrets` |
 | `channels list` | `ch all` | `--page`, `--page-size` |
 | `channels search QUERY` | `ch match` | `--page`, `--page-size`, `--regex` / `--exp` / `-r`, `--include-messages` |
 | `conversations get CHANNEL_ID` | `convo get`, `co get`, `co g` | `--offset`, `--limit`, `--since`, `--until`, `--search`, regex flags, `--include-revisions` |
@@ -155,7 +162,7 @@ Command-specific options follow the command:
 
 ```text
 signal-sqlite [-f/--format text|json] [-d/--database PATH] COMMAND ...
-signal-sqlite extract-backup [--key-file PATH] [--skip-attachments] INPUT_PATH OUTPUT_PATH
+signal-sqlite extract-backup [--key-file PATH] [--skip-attachments] [--include-secrets] INPUT_PATH OUTPUT_PATH
 signal-sqlite channels list [--page N] [--page-size N]
 signal-sqlite channels search [--page N] [--page-size N] [--regex] [--include-messages] QUERY
 signal-sqlite conversations get [--offset N] [--limit N] [--since DATE] [--until DATE] [--search TEXT] [--regex] [--include-revisions] CHANNEL_ID
@@ -250,8 +257,9 @@ OUTPUT_PATH/
 └── manifest.json
 ```
 
-- `frames`: byte-exact protobuf payloads and decoded JSON, including the backup
-  header and unknown frame types. Record IDs retain their stream ordering.
+- `frames`: protobuf payloads and decoded JSON, including the backup header and
+  unknown frame types. Payloads are byte-exact unless secrets were removed from them;
+  with `--include-secrets` all are byte-exact. Record IDs retain their stream ordering.
 - `recipients`, `chats`, `messages`, `reactions`, `attachments`: relational
   projections. Source recipient/chat IDs are stored as text to preserve uint64s.
 - `messages.parent_message_id` and `revision_index`: distinguish current messages

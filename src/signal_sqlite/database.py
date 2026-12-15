@@ -15,6 +15,7 @@ from signal_sqlite import BackupError
 from signal_sqlite import constants as c
 from signal_sqlite._proto import Backups_pb2 as proto
 from signal_sqlite.attachments import AttachmentExporter
+from signal_sqlite.redaction import redact_secrets
 
 SCHEMA_SQL = """
 PRAGMA foreign_keys = ON;
@@ -182,10 +183,13 @@ def _recipient_name(recipient: proto.Recipient, self_name: str) -> str:
 
 
 class Database:
-    def __init__(self, path: Path, attachments: AttachmentExporter) -> None:
+    def __init__(
+        self, path: Path, attachments: AttachmentExporter, *, include_secrets: bool = False
+    ) -> None:
         path.touch(mode=c.FILE_MODE, exist_ok=False)
         self.connection = sqlite3.connect(path)
         self.attachments = attachments
+        self.include_secrets = include_secrets
         self.counts: Counter[str] = Counter()
         self.attachment_statuses: Counter[str] = Counter()
         self.warnings: list[str] = []
@@ -204,6 +208,10 @@ class Database:
     def add_record(self, raw: bytes, message: Message, kind: str) -> int:
         frame_id = self._frame_id
         self._frame_id += 1
+        if not self.include_secrets:
+            message, changed = redact_secrets(message)
+            if changed:
+                raw = message.SerializeToString()
         self.connection.execute(INSERT_FRAME_SQL, (frame_id, kind, raw, decoded_json(message)))
         self.counts[c.COUNT_FRAMES] += 1
         if kind == c.UNKNOWN_KIND:
@@ -274,6 +282,7 @@ class Database:
             for _, node in walk_messages(item)
             if node.DESCRIPTOR is proto.FilePointer.DESCRIPTOR
         ]
+        stored_item = item if self.include_secrets else redact_secrets(item)[0]
         names = c.TEXT_SEPARATOR.join(pointer.fileName for pointer in pointers if pointer.fileName)
         received = None
         if direction == c.DIRECTION_INCOMING:
@@ -296,7 +305,7 @@ class Database:
                 quote,
                 other_text,
                 names,
-                decoded_json(item),
+                decoded_json(stored_item),
             ),
         )
         message_id = cursor.lastrowid

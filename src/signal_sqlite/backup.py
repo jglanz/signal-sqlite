@@ -170,12 +170,17 @@ def _import_main(
 
 
 def _extract_to_staging(
-    snapshot: Path, recovery_key: str, staging: Path, *, skip_attachments: bool
+    snapshot: Path,
+    recovery_key: str,
+    staging: Path,
+    *,
+    skip_attachments: bool,
+    include_secrets: bool,
 ) -> dict[str, Any]:
     metadata, metadata_hash = read_metadata(snapshot)
     media_names, files_hash = read_media_list(snapshot)
     attachments = AttachmentExporter(snapshot.parent, staging, skip=skip_attachments)
-    database = Database(staging / c.DATABASE_NAME, attachments)
+    database = Database(staging / c.DATABASE_NAME, attachments, include_secrets=include_secrets)
     try:
         header, main_hash = _import_main(snapshot, recovery_key, metadata, database)
         source_hashes = {
@@ -212,6 +217,7 @@ def _extract_to_staging(
             counts,
             warnings,
             skip_attachments=skip_attachments,
+            include_secrets=include_secrets,
             complete=complete,
         )
         database.finalize(manifest)
@@ -222,7 +228,12 @@ def _extract_to_staging(
 
 
 def extract_backup(
-    input_path: Path, output_path: Path, recovery_key: str, *, skip_attachments: bool = False
+    input_path: Path,
+    output_path: Path,
+    recovery_key: str,
+    *,
+    skip_attachments: bool = False,
+    include_secrets: bool = False,
 ) -> ExtractionResult:
     snapshot = select_snapshot(input_path)
     staging: Path | None = None
@@ -231,7 +242,11 @@ def extract_backup(
         try:
             staging = Path(tempfile.mkdtemp(prefix=c.STAGING_PREFIX, dir=output.parent))
             manifest = _extract_to_staging(
-                snapshot, recovery_key, staging, skip_attachments=skip_attachments
+                snapshot,
+                recovery_key,
+                staging,
+                skip_attachments=skip_attachments,
+                include_secrets=include_secrets,
             )
             if output.is_symlink() or any(output.iterdir()):
                 raise BackupError(
